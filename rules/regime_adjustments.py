@@ -1,32 +1,72 @@
 """
 Regime adjustments — scale risk parameters by market regime.
 
-Applies regime_multipliers from config to base risk based on regime
-classification from Market Regime Agent.
+Governs risk: adjusts allocation bounds based on regime. Does not generate
+signals. Conservative: unknown regime uses lowest multiplier.
 """
 
 from __future__ import annotations
 
 from typing import Any
 
+# Canonical regime keys; aliases map to these for lookup
+_REGIME_ALIASES: dict[str, str] = {
+    "trend": "trend",
+    "trending": "trend",
+    "range": "range",
+    "ranging": "range",
+    "chop": "chop",
+    "choppy": "chop",
+    "high_vol": "high_vol",
+    "volatile": "high_vol",
+    "volatility": "high_vol",
+    "unknown": "unknown",
+}
+
 
 def apply_regime_adjustments(
-    allocation_state: dict[str, Any],
-    market_regime: dict[str, Any],
+    state: dict[str, Any],
     config: dict[str, Any],
-) -> dict[str, Any]:
+) -> tuple[float, str]:
     """
-    Scale allocation by regime multipliers (trending, ranging, volatile, unknown).
+    Adjust risk multiplier based on market regime.
 
-    Multiplies max_risk_per_trade and position_size_multiplier by the
-    configured regime_multipliers[regime] value.
+    Intent: Reduce risk in choppy/ranging or high-volatility regimes; allow
+    full or increased risk in trending regimes. Conservative: unknown regime
+    uses lowest multiplier. Auditable: all values from config.
 
     Args:
-        allocation_state: Current allocation state from prior rules.
-        market_regime: Regime object with 'regime' and optionally 'confidence'.
-        config: Loaded config with regime_multipliers map.
+        state: Current state with market_regime (regime, confidence).
+        config: regime_multipliers, min_confidence_threshold, low_confidence_penalty.
 
     Returns:
-        Updated allocation state with regime scaling applied.
+        (multiplier, reason)
     """
-    raise NotImplementedError("Stub: implement regime adjustment logic.")
+    multipliers = config["regime_multipliers"]
+    regime_raw = state.get("market_regime", {}).get("regime", "unknown")
+    min_confidence = float(config["min_confidence_threshold"])
+    confidence = float(state.get("market_regime", {}).get("confidence", min_confidence))
+
+    regime_normalized = str(regime_raw).lower().replace(" ", "_")
+    regime_key = _REGIME_ALIASES.get(regime_normalized, "unknown")
+
+    multiplier = multipliers.get(
+        regime_key,
+        multipliers.get(regime_raw, multipliers["unknown"]),
+    )
+    multiplier = float(multiplier)
+
+    if regime_key == "trend":
+        reason = f"Trending regime; risk increased ({multiplier:.2f}x)."
+    elif regime_key in ("range", "chop"):
+        reason = f"Ranging/choppy regime; risk reduced ({multiplier:.2f}x)."
+    elif regime_key == "high_vol":
+        reason = f"High volatility regime; strong risk reduction ({multiplier:.2f}x)."
+    else:
+        reason = f"Unknown regime; conservative multiplier ({multiplier:.2f}x)."
+
+    low_confidence_penalty = float(config["low_confidence_penalty"])
+    if confidence < min_confidence:
+        multiplier *= low_confidence_penalty
+        reason += f" Low confidence ({confidence:.0%}) applied {low_confidence_penalty}x penalty."
+    return multiplier, reason

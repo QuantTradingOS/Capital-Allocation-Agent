@@ -1,10 +1,8 @@
 """
 Allocation rules for the Capital Allocation Agent.
 
-Modules:
-- base_rules: Core risk limits and portfolio heat constraints
-- regime_adjustments: Regime-based scaling of risk parameters
-- drawdown_controls: Drawdown-threshold-triggered risk reduction
+Risk governor rules: constrain and gate risk. Do not generate signals.
+Modules: base_rules, regime_adjustments, drawdown_controls.
 """
 
 from rules.base_rules import apply_base_rules

@@ -1,6 +1,6 @@
 # Capital Allocation Agent
 
-> Institutional-grade risk management component for the [QuantTradingOS](https://github.com/QuantTradingOS) modular trading system. Computes position sizing, risk limits, and trade eligibility based on regime, portfolio state, and execution quality.
+> Risk governor for the [QuantTradingOS](https://github.com/QuantTradingOS) modular trading system. Constrains position sizing, enforces risk limits, and gates trade eligibility. Does **not** generate trade signals, alpha, or entry/exit recommendations.
 
 **Part of the QuantTradingOS ecosystem** — see [organization overview](https://github.com/QuantTradingOS) for related agents and frameworks.
 
@@ -17,6 +17,8 @@
 - [Quick Start](#-quick-start)
 - [Project Structure](#-project-structure)
 - [Requirements](#-requirements)
+- [Engineering Constraints](#engineering-constraints)
+- [Style & Philosophy](#style--philosophy)
 
 ---
 
@@ -50,7 +52,7 @@
                                          └──────────────────────────┘
 ```
 
-The Capital Allocation Agent orchestrates rule evaluation (base rules → regime adjustments → drawdown controls) and produces structured allocation decisions consumed by the execution engine and strategy agents.
+The Capital Allocation Agent governs risk by evaluating rules in strict order (base rules → regime adjustments → drawdown controls) and producing allow/deny decisions with risk bounds. Style: institutional, conservative, auditable. Clarity over cleverness.
 
 ---
 
@@ -140,23 +142,29 @@ from agent import CapitalAllocationAgent
 agent = CapitalAllocationAgent(config_path="config.yaml")
 
 # Load inputs from upstream agents
-agent.load_inputs(
-    market_regime={"regime": "trending", "confidence": 0.85},
-    portfolio_metrics={
+inputs = {
+    "market_regime": {"regime": "trending", "confidence": 0.85},
+    "portfolio_metrics": {
         "current_pnl": 12500.0,
         "portfolio_heat": 0.12,
         "drawdown": 0.02,
         "open_positions": 5,
         "total_exposure": 450000.0,
     },
-    execution_score=0.92,
-)
+    "execution_discipline_score": 0.92,
+}
+# Option 1: Fail-closed pipeline (recommended for production)
+decision = agent.decide(inputs)
 
+# Option 2: Step-by-step (raises on invalid inputs)
+agent.load_inputs(inputs)
+agent.apply_rules()
 decision = agent.generate_decision()
+
 # {'risk_mode': '...', 'max_risk_per_trade': ..., 'position_size_multiplier': ..., 'allow_trade': ..., 'reason': '...'}
 ```
 
-See `examples/sample_run.py` for a complete example with mock data.
+See `examples/sample_run.py` for a basic example and `examples/orchestration_example.py` for integration with Market Regime Agent and Portfolio Analyst Agent outputs.
 
 ---
 
@@ -190,6 +198,28 @@ Capital-Allocation-Agent/
 
 ---
 
+## Engineering Constraints
+
+| Constraint | Description |
+|------------|-------------|
+| **Python 3.10+** | Required for union syntax and typing. |
+| **No external dependencies** | Uses only stdlib (`json`, `pathlib`, `typing`). |
+| **Clear docstrings** | All public functions document intent, not just implementation. |
+| **Deterministic** | Same inputs always produce same outputs; no randomness. |
+| **Fail closed** | Invalid inputs or errors produce deny-risk decisions (`allow_trade=False`, `max_risk=0`) rather than raising. Use `decide(inputs)` for fail-closed behavior. |
+
+---
+
+## Style & Philosophy
+
+| Principle | Description |
+|-----------|-------------|
+| **Risk governor, not signal generator** | Constrains and gates risk. Does not generate trade signals, alpha, or entry/exit recommendations. |
+| **Institutional, conservative, auditable** | Explicit rule order, full variable names, clear logic flow. Easy to trace and audit. |
+| **Clarity over cleverness** | Prefer readable, straightforward code. No dense one-liners or shortcuts. |
+
+---
+
 ## Related Agents
 
 | Agent | Role |
@@ -201,4 +231,4 @@ Capital-Allocation-Agent/
 
 ---
 
-**Built for QuantTradingOS — modular, institutional, integration-ready.**
+**Built for QuantTradingOS — risk governor, not signal generator. Institutional, conservative, auditable.**

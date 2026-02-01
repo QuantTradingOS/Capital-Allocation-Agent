@@ -12,7 +12,7 @@
       "properties": {
         "regime": {
           "type": "string",
-          "enum": ["trending", "ranging", "volatile", "unknown"],
+          "enum": ["trend", "trending", "range", "ranging", "chop", "choppy", "high_vol", "volatile", "unknown"],
           "description": "Current market regime classification"
         },
         "confidence": {

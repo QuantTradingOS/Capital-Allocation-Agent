@@ -31,17 +31,14 @@ def main() -> None:
     }
     execution_score = 0.92
 
-    # Load inputs (stub will raise NotImplementedError until implemented)
-    try:
-        agent.load_inputs(
-            market_regime=market_regime,
-            portfolio_metrics=portfolio_metrics,
-            execution_score=execution_score,
-        )
-        decision = agent.generate_decision()
-        print("Allocation decision:", decision)
-    except NotImplementedError:
-        print("Agent stubs not yet implemented. Intended API demonstrated.")
+    # Fail-closed pipeline: invalid inputs return deny decision, never raise
+    inputs = {
+        "market_regime": market_regime,
+        "portfolio_metrics": portfolio_metrics,
+        "execution_discipline_score": execution_score,
+    }
+    decision = agent.decide(inputs)
+    print("Allocation decision:", decision)
 
 
 if __name__ == "__main__":
